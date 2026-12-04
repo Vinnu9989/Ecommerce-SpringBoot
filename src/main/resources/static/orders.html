@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My Orders - ShopEasy</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+  <div id="nav"></div>
+  <div class="container">
+    <h3 class="mb-3">My Orders</h3>
+    <div id="alert"></div>
+    <div id="orders"></div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    if (!getUser()) location.href = 'login.html?next=orders.html';
+    renderNavbar('orders');
+    if (new URLSearchParams(location.search).get('placed'))
+      document.getElementById('alert').innerHTML = '<div class="alert alert-success">Order placed successfully!</div>';
+
+    const colors = { PLACED: 'primary', SHIPPED: 'info', DELIVERED: 'success', CANCELLED: 'danger' };
+
+    async function load() {
+      try {
+        const orders = await api('/orders/my');
+        document.getElementById('orders').innerHTML = orders.length ? orders.map(o => `
+          <div class="card mb-3 shadow-sm">
+            <div class="card-header d-flex justify-content-between">
+              <span>Order #${o.id} &middot; ${fmtDate(o.orderDate)}</span>
+              <span class="badge bg-${colors[o.status] || 'secondary'}">${esc(o.status)}</span>
+            </div>
+            <div class="card-body">
+              <table class="table table-sm mb-2">
+                <thead><tr><th>Product</th><th>Qty</th><th class="text-end">Price</th></tr></thead>
+                <tbody>${o.items.map(i => `<tr><td>${esc(i.productName)}</td><td>${i.quantity}</td>
+                  <td class="text-end">${money(i.price * i.quantity)}</td></tr>`).join('')}</tbody>
+              </table>
+              <div class="text-end fw-bold">Total: ${money(o.totalAmount)}</div>
+            </div>
+          </div>`).join('')
+          : '<p class="text-muted">You have no orders yet. <a href="index.html">Start shopping</a></p>';
+      } catch (e) {
+        document.getElementById('alert').innerHTML = `<div class="alert alert-danger">${esc(e.message)}</div>`;
+      }
+    }
+    load();
+  </script>
+</body>
+</html>

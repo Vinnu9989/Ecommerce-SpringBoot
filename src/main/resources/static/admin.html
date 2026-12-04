@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Admin - ShopEasy</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+  <div id="nav"></div>
+  <div class="container">
+    <div id="alert"></div>
+    <ul class="nav nav-tabs mb-3">
+      <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#pTab">Products</button></li>
+      <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#oTab">Orders</button></li>
+    </ul>
+    <div class="tab-content">
+      <div class="tab-pane fade show active" id="pTab">
+        <button class="btn btn-primary mb-3" onclick="openForm()">+ Add product</button>
+        <div class="table-responsive"><table class="table table-sm align-middle bg-white">
+          <thead><tr><th>ID</th><th>Name</th><th>Category</th><th>Price</th><th>Stock</th><th></th></tr></thead>
+          <tbody id="pRows"></tbody></table></div>
+      </div>
+      <div class="tab-pane fade" id="oTab">
+        <div class="table-responsive"><table class="table table-sm align-middle bg-white">
+          <thead><tr><th>#</th><th>Customer</th><th>Date</th><th>Items</th><th>Total</th><th>Status</th></tr></thead>
+          <tbody id="oRows"></tbody></table></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal fade" id="pModal" tabindex="-1"><div class="modal-dialog"><div class="modal-content">
+    <form onsubmit="saveProduct(event)">
+      <div class="modal-header"><h5 id="mTitle">Product</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body">
+        <div id="mErr"></div>
+        <input type="hidden" id="pid">
+        <input id="pName" class="form-control mb-2" placeholder="Name" required>
+        <input id="pDesc" class="form-control mb-2" placeholder="Description">
+        <div class="row g-2 mb-2">
+          <div class="col"><input id="pPrice" type="number" step="0.01" min="0" class="form-control" placeholder="Price" required></div>
+          <div class="col"><input id="pStock" type="number" min="0" class="form-control" placeholder="Stock" required></div>
+        </div>
+        <input id="pCat" class="form-control mb-2" placeholder="Category">
+        <input id="pImg" class="form-control" placeholder="Image URL">
+      </div>
+      <div class="modal-footer"><button class="btn btn-primary">Save</button></div>
+    </form>
+  </div></div></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    const u = getUser();
+    if (!u || u.role !== 'ROLE_ADMIN') location.href = 'login.html?next=admin.html';
+    renderNavbar('admin');
+    const modal = new bootstrap.Modal(document.getElementById('pModal'));
+    const $ = id => document.getElementById(id);
+    let products = [];
+
+    function showError(e) { $('alert').innerHTML = `<div class="alert alert-danger">${esc(e.message)}</div>`; }
+
+    async function loadProducts() {
+      try {
+        products = await api('/products');
+        $('pRows').innerHTML = products.map(p => `<tr>
+          <td>${p.id}</td><td>${esc(p.name)}</td><td>${esc(p.category)}</td>
+          <td>${money(p.price)}</td><td>${p.stock}</td>
+          <td class="text-end">
+            <button class="btn btn-sm btn-outline-primary" onclick="openForm(${p.id})">Edit</button>
+            <button class="btn btn-sm btn-outline-danger" onclick="delProduct(${p.id})">Delete</button>
+          </td></tr>`).join('');
+      } catch (e) { showError(e); }
+    }
+
+    function openForm(id) {
+      const p = products.find(x => x.id === id) || {};
+      $('mTitle').textContent = id ? 'Edit product' : 'Add product';
+      $('mErr').innerHTML = '';
+      $('pid').value = p.id || '';
+      $('pName').value = p.name || ''; $('pDesc').value = p.description || '';
+      $('pPrice').value = p.price ?? ''; $('pStock').value = p.stock ?? '';
+      $('pCat').value = p.category || ''; $('pImg').value = p.imageUrl || '';
+      modal.show();
+    }
+
+    async function saveProduct(ev) {
+      ev.preventDefault();
+      const id = $('pid').value;
+      const body = { name: $('pName').value, description: $('pDesc').value,
+        price: parseFloat($('pPrice').value), stock: parseInt($('pStock').value),
+        category: $('pCat').value, imageUrl: $('pImg').value };
+      try {
+        await api(id ? '/products/' + id : '/products',
+                  { method: id ? 'PUT' : 'POST', body: JSON.stringify(body) });
+        modal.hide(); loadProducts();
+      } catch (e) { $('mErr').innerHTML = `<div class="alert alert-danger">${esc(e.message)}</div>`; }
+    }
+
+    async function delProduct(id) {
+      if (!confirm('Delete this product?')) return;
+      try { await api('/products/' + id, { method: 'DELETE' }); $('alert').innerHTML = ''; loadProducts(); }
+      catch (e) { showError(e); }
+    }
+
+    async function loadOrders() {
+      try {
+        const orders = await api('/orders');
+        $('oRows').innerHTML = orders.map(o => `<tr>
+          <td>${o.id}</td><td>${esc(o.customerEmail)}</td><td>${fmtDate(o.orderDate)}</td>
+          <td>${o.items.map(i => esc(i.productName) + ' x' + i.quantity).join('<br>')}</td>
+          <td>${money(o.totalAmount)}</td>
+          <td><select class="form-select form-select-sm" ${o.status === 'CANCELLED' ? 'disabled' : ''}
+                onchange="changeStatus(${o.id}, this.value)">
+            ${['PLACED', 'SHIPPED', 'DELIVERED', 'CANCELLED'].map(s =>
+              `<option ${s === o.status ? 'selected' : ''}>${s}</option>`).join('')}
+          </select></td></tr>`).join('');
+      } catch (e) { showError(e); }
+    }
+
+    async function changeStatus(id, status) {
+      try {
+        await api('/orders/' + id + '/status?status=' + encodeURIComponent(status), { method: 'PUT' });
+        $('alert').innerHTML = '';
+      } catch (e) { showError(e); }
+      loadOrders(); loadProducts(); // stock changes when an order is cancelled
+    }
+
+    loadProducts(); loadOrders();
+  </script>
+</body>
+</html>

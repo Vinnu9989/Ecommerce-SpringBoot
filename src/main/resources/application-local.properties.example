@@ -1,0 +1,3 @@
+# Copy this file to application-local.properties and fill in your real values.
+spring.datasource.password=YOUR_REAL_MYSQL_PASSWORD
+jwt.secret=your-own-long-random-secret-at-least-32-characters
